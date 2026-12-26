@@ -1,0 +1,2067 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>江戸日時計暦 ― 太陽の影で刻と季節を読むインタラクティブ日時計シミュレータ</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 和風フォント (Shippori Mincho / Noto Serif JP) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;600;700&family=Shippori+Mincho:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* 江戸の伝統色と和紙の風合いを再現するカスタムスタイル */
+        :root {
+            --washi-bg: #f3ede0;
+            --washi-card: #faf6ec;
+            --sumi: #221e1d;
+            --sumi-soft: #4e463f;
+            --shu: #b83b2a;       /* 朱色・茜（夏至） */
+            --ukon: #c47d2b;      /* 鬱金・黄土（立夏・立秋） */
+            --tokiwa: #2e6b4e;    /* 常盤緑（春分・秋分） */
+            --asagi: #2c6e7a;     /* 浅葱・納戸（立春・立冬） */
+            --ai: #1d3f6e;        /* 藍色（冬至） */
+            --kogecha: #4a3728;   /* 焦茶（時刻線・枠） */
+            --kincha: #9c7a44;    /* 金茶（飾り罫） */
+        }
+
+        body {
+            font-family: 'Shippori Mincho', 'Noto Serif JP', serif;
+            background-color: var(--washi-bg);
+            color: var(--sumi);
+            /* 和紙の微細な繊維感をCSSグラデーションで表現 */
+            background-image:
+                radial-gradient(rgba(156, 122, 68, 0.08) 1px, transparent 0),
+                radial-gradient(rgba(74, 55, 40, 0.05) 1px, transparent 0),
+                linear-gradient(180deg, #f6f0e2 0%, #ede4d2 100%);
+            background-size: 28px 28px, 19px 19px, 100% 100%;
+            background-position: 0 0, 9px 9px, 0 0;
+        }
+
+        /* 和風の二重罫線カード */
+        .edo-card {
+            background-color: var(--washi-card);
+            border: 1px solid #cbbba0;
+            box-shadow: 0 4px 14px rgba(45, 34, 24, 0.08), inset 0 0 0 3px #faf6ec, inset 0 0 0 4px rgba(156, 122, 68, 0.25);
+        }
+
+        /* 落款印スタイル */
+        .rakkan {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 2.1rem;
+            height: 2.1rem;
+            border: 2px solid var(--shu);
+            color: var(--shu);
+            font-weight: 800;
+            font-size: 0.95rem;
+            line-height: 1;
+            border-radius: 4px;
+            transform: rotate(-3deg);
+            box-shadow: inset 0 0 0 1px rgba(184, 59, 42, 0.2);
+            user-select: none;
+        }
+
+        /* 江戸風レンジスライダー */
+        input[type="range"].edo-range {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            background: #dfd3be;
+            border-radius: 999px;
+            outline: none;
+            border: 1px solid #c4b397;
+        }
+
+        input[type="range"].edo-range::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--shu);
+            border: 2px solid #faf6ec;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+
+        input[type="range"].edo-range::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+        }
+
+        input[type="range"].edo-range::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--shu);
+            border: 2px solid #faf6ec;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+            cursor: pointer;
+        }
+
+        /* 季節・プリセットボタン */
+        .sekki-btn {
+            transition: all 0.15s ease;
+            border: 1px solid #c9b99e;
+            background: #f5efe2;
+        }
+        .sekki-btn:hover {
+            background: #eadfc9;
+            transform: translateY(-1px);
+        }
+        .sekki-btn.active {
+            background: var(--sumi);
+            color: #faf6ec;
+            border-color: var(--sumi);
+        }
+
+        /* キャンバスラッパー */
+        .canvas-stage {
+            position: relative;
+            width: 100%;
+            background: radial-gradient(circle at 50% 45%, #fcf9f0 0%, #f1e8d6 75%, #e5d8c0 100%);
+            border: 1px solid #bca98a;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 和風の控えめなスクロールバー */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #ece3d1;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #bfa988;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-[#b83b2a]/20">
+
+    <!-- ヘッダー -->
+    <header class="border-b border-[#c9b89b] bg-[#f8f3e7]/90 backdrop-blur-sm sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="rakkan" aria-hidden="true">日暦</div>
+                <div>
+                    <h1 class="text-lg sm:text-2xl font-bold tracking-wider text-[#221e1d]">
+                        江戸日時計暦 <span class="text-sm sm:text-base font-normal text-[#6b5d4d] hidden sm:inline">― 太陽の影で刻と季節を読む日時計カレンダー ―</span>
+                    </h1>
+                    <p class="text-xs text-[#6b5d4d]">垂直な棒（圭表・ノーモン）の影先が描く「八節の双曲線」「江戸不定時法」「光の複円錐」を体感するシミュレータ</p>
+                </div>
+            </div>
+            <!-- ビュー切替タブ＆ガイドボタン -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-header-guide" class="px-2.5 py-1.5 rounded-xl border border-[#c8b79b] bg-[#f5efe2] hover:bg-[#eadfc9] text-xs font-semibold text-[#4a3728] transition-colors" aria-expanded="false" aria-controls="guide-drawer">
+                    ？ 操作ガイド
+                </button>
+                <div class="flex items-center bg-[#ebe2cf] p-1 rounded-xl border border-[#c8b79b] text-xs sm:text-sm" role="tablist">
+                    <button id="tab-2d" class="px-3 py-1.5 rounded-lg font-semibold transition-all bg-[#221e1d] text-[#faf6ec] shadow-sm" data-view="2d">
+                        盤面図（真上）
+                    </button>
+                    <button id="tab-3d" class="px-3 py-1.5 rounded-lg font-semibold transition-all text-[#4e463f] hover:text-[#221e1d]" data-view="3d">
+                        立体幾何（光の円錐）
+                    </button>
+                    <button id="tab-both" class="px-3 py-1.5 rounded-lg font-semibold transition-all text-[#4e463f] hover:text-[#221e1d] hidden md:inline-block" data-view="both">
+                        二画面並列
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- はじめての方へ：おすすめ体験ショートカット＆開閉式操作ガイド -->
+    <section class="max-w-7xl mx-auto px-3 sm:px-6 pt-4">
+        <div class="edo-card rounded-2xl p-3 sm:p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center gap-1 text-xs font-bold text-[#b83b2a] bg-[#b83b2a]/10 px-2.5 py-1 rounded-full">
+                        おすすめ体験
+                    </span>
+                    <div class="flex flex-wrap gap-1.5 text-xs">
+                        <button class="sekki-btn px-2.5 py-1 rounded-lg font-semibold text-[#2e6b4e]" data-tour="equinox">① 春分の直線と八節</button>
+                        <button class="sekki-btn px-2.5 py-1 rounded-lg font-semibold text-[#4a3728]" data-tour="edo-vs-modern">② 江戸薄明と現代時計の差</button>
+                        <button class="sekki-btn px-2.5 py-1 rounded-lg font-semibold text-[#b83b2a]" data-tour="solstice-eot">③ 冬至の均時差（8の字）</button>
+                        <button class="sekki-btn px-2.5 py-1 rounded-lg font-semibold text-[#1d3f6e]" data-tour="parabola-3d">④ 北極圏66.6°の放物線（立体）</button>
+                    </div>
+                </div>
+                <button id="btn-toggle-guide" class="text-xs font-semibold text-[#5e5245] hover:text-[#221e1d] underline underline-offset-4 px-1 py-0.5" aria-expanded="false" aria-controls="guide-drawer">
+                    操作ガイドを開く ▼
+                </button>
+            </div>
+
+            <!-- 選択中ツアーの一言ガイド -->
+            <p id="tour-status-msg" class="hidden mt-2.5 text-xs text-[#4a3728] bg-[#f3ead8] border-l-4 border-[#b83b2a] px-3 py-2 rounded-r-lg leading-relaxed"></p>
+
+            <!-- 開閉式の詳細な操作ガイド -->
+            <div id="guide-drawer" class="hidden mt-3 pt-3 border-t border-[#dfd3be] grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed text-[#3d352e]">
+                <div class="bg-[#f5efe2]/80 rounded-xl p-3 border border-[#e2d6c1]">
+                    <div class="font-bold text-[#221e1d] mb-1">1. 盤面の読み方（2次元座標）</div>
+                    <p>中央の黒点が地面に垂直に立てた棒（高さ <span class="font-semibold">h=1</span>）の根元です。影の先端（赤い光点）が<strong class="text-[#2e6b4e]">横の曲線（季節・八節）</strong>と<strong class="text-[#4a3728]">縦の線（江戸の刻・十二支）</strong>のどの交点にあるかで、日付と時刻を同時に読み取ります。</p>
+                </div>
+                <div class="bg-[#f5efe2]/80 rounded-xl p-3 border border-[#e2d6c1]">
+                    <div class="font-bold text-[#221e1d] mb-1">2. 動かして試すコツ</div>
+                    <p>右パネルの<strong>「▶ 1年を再生」</strong>を押すと、影の軌跡が冬至の双曲線→春分の直線→夏至の双曲線へと変化する様子がわかります。盤面はドラッグで移動、ホイールや「＋/−」ボタンで拡大縮小できます。</p>
+                </div>
+                <div class="bg-[#f5efe2]/80 rounded-xl p-3 border border-[#e2d6c1]">
+                    <div class="font-bold text-[#221e1d] mb-1">3. 立体幾何（光の円錐）を見る</div>
+                    <p>上部の<strong>「立体幾何（光の円錐）」</strong>タブに切り替えると、棒の先端を頂点とする唐傘型の複円錐をドラッグで自由に回せます。<strong>「真横（東から）」</strong>ボタンで赤道面と緯度の関係が最も直感的に確認できます。</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- メインコンテンツ -->
+    <main class="max-w-7xl mx-auto px-3 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <!-- 左側：日時計キャンバス＆情報表示 (8カラム) -->
+        <section class="lg:col-span-8 flex flex-col gap-4">
+
+            <!-- リアルタイム観測ステータスバー -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="edo-card rounded-xl p-3">
+                    <div class="text-[11px] text-[#6b5d4d]">江戸時刻（不定時法）</div>
+                    <div id="disp-edo-time" class="text-base sm:text-lg font-bold text-[#b83b2a] leading-tight mt-0.5">昼八つ前</div>
+                    <div id="disp-edo-sub" class="text-[11px] text-[#5e5245] mt-0.5">未の刻・一刻 約2時間00分</div>
+                </div>
+                <div class="edo-card rounded-xl p-3">
+                    <div class="text-[11px] text-[#6b5d4d]">暦・二十四節気</div>
+                    <div id="disp-date-sekki" class="text-base sm:text-lg font-bold text-[#2e6b4e] leading-tight mt-0.5">3月20日（春分）</div>
+                    <div id="disp-declination" class="text-[11px] text-[#5e5245] mt-0.5">太陽赤緯 +0.0°</div>
+                </div>
+                <div class="edo-card rounded-xl p-3">
+                    <div class="text-[11px] text-[#6b5d4d]">真太陽時 ／ 時計時</div>
+                    <div id="disp-solar-time" class="text-base sm:text-lg font-bold text-[#221e1d] leading-tight mt-0.5">13:30</div>
+                    <div id="disp-clock-time" class="text-[11px] text-[#5e5245] mt-0.5">平均時 13:37（均時差 -7分）</div>
+                </div>
+                <div class="edo-card rounded-xl p-3">
+                    <div class="text-[11px] text-[#6b5d4d]">太陽高度 ／ 影長</div>
+                    <div id="disp-sun-alt" class="text-base sm:text-lg font-bold text-[#1d3f6e] leading-tight mt-0.5">高度 48.2°</div>
+                    <div id="disp-shadow-len" class="text-[11px] text-[#5e5245] mt-0.5">影の長さ 0.89h</div>
+                </div>
+            </div>
+
+            <!-- キャンバス表示エリア -->
+            <div id="viewport-container" class="grid grid-cols-1 gap-4">
+
+                <!-- 2D 盤面図（ペレキノン型日時計） -->
+                <div id="panel-2d" class="edo-card rounded-2xl p-2 sm:p-3 flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 text-xs text-[#5e5245]">
+                        <div class="flex items-center gap-2 font-semibold text-[#221e1d]">
+                            <span class="inline-block w-2 h-2 rounded-full bg-[#b83b2a]"></span>
+                            <span>盤面図（真上から見た日時計暦・八節と刻）</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button id="btn-zoom-in" class="px-2 py-0.5 rounded-lg border border-[#c9b99e] bg-[#f5efe2] hover:bg-[#eadfc9] font-bold" title="拡大">＋</button>
+                            <button id="btn-zoom-out" class="px-2 py-0.5 rounded-lg border border-[#c9b99e] bg-[#f5efe2] hover:bg-[#eadfc9] font-bold" title="縮小">−</button>
+                            <button id="btn-zoom-reset" class="px-2 py-0.5 rounded-lg border border-[#c9b99e] bg-[#f5efe2] hover:bg-[#eadfc9]">表示リセット</button>
+                        </div>
+                    </div>
+                    <div id="stage-2d" class="canvas-stage rounded-xl h-[420px] sm:h-[520px] cursor-grab active:cursor-grabbing">
+                        <canvas id="canvas-2d"></canvas>
+                        <div id="night-badge-2d" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-[#221e1d]/85 text-[#faf6ec] text-xs sm:text-sm px-4 py-1.5 rounded-full shadow-md pointer-events-none">
+                            太陽は地平線の下にあります（夜間・影なし）
+                        </div>
+                        <div class="absolute bottom-2 right-2 bg-[#faf6ec]/85 text-[#5e5245] text-[10px] px-2 py-1 rounded-md border border-[#d6c8b0] pointer-events-none">
+                            ドラッグで盤面移動 ／ ホイールで拡大縮小
+                        </div>
+                    </div>
+                    <!-- 凡例 -->
+                    <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pt-2.5 pb-1 px-2 text-xs">
+                        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block bg-[#1d3f6e]"></span>冬至</span>
+                        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block bg-[#2c6e7a]"></span>立春・立冬</span>
+                        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block bg-[#2e6b4e]"></span>春分・秋分（直線）</span>
+                        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block bg-[#c47d2b]"></span>立夏・立秋</span>
+                        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block bg-[#b83b2a]"></span>夏至</span>
+                        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block border-t-2 border-dashed border-[#d9534f]"></span>現在日の軌跡</span>
+                    </div>
+                </div>
+
+                <!-- 3D 立体幾何（光の複円錐） -->
+                <div id="panel-3d" class="edo-card rounded-2xl p-2 sm:p-3 hidden flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 text-xs text-[#5e5245]">
+                        <div class="flex items-center gap-2 font-semibold text-[#221e1d]">
+                            <span class="inline-block w-2 h-2 rounded-full bg-[#2e6b4e]"></span>
+                            <span>立体幾何：棒の先を頂点とする「光の複円錐」と地面の切り口</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button id="btn-3d-side" class="px-2 py-0.5 rounded-lg border border-[#c9b99e] bg-[#f5efe2] hover:bg-[#eadfc9]">真横（東から）</button>
+                            <button id="btn-3d-reset" class="px-2 py-0.5 rounded-lg border border-[#c9b99e] bg-[#f5efe2] hover:bg-[#eadfc9]">標準視点</button>
+                        </div>
+                    </div>
+                    <div id="stage-3d" class="canvas-stage rounded-xl h-[420px] sm:h-[520px] cursor-grab active:cursor-grabbing">
+                        <canvas id="canvas-3d"></canvas>
+                        <div class="absolute bottom-2 right-2 bg-[#faf6ec]/85 text-[#5e5245] text-[10px] px-2 py-1 rounded-md border border-[#d6c8b0] pointer-events-none">
+                            ドラッグ・スワイプで3D視点を自由に回転
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-2.5 pb-1 px-2 text-xs text-[#4e463f]">
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block bg-[#2e6b4e]/25 border border-[#2e6b4e]"></span>天の赤道面（平らな板）</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm inline-block bg-[#d97706]/25 border border-[#d97706]"></span>現在日の光の円錐（半頂角 <span id="legend-cone-angle">90.0°</span>）</span>
+                        <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 inline-block border-t-2 border-dashed border-[#1d3f6e]"></span>地球の自転軸（仰角＝緯度）</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 解説・気づきボックス -->
+            <div class="edo-card rounded-2xl p-4 text-xs sm:text-sm leading-relaxed text-[#3d352e]">
+                <div class="font-bold text-[#221e1d] mb-1.5 flex items-center gap-2">
+                    <span class="text-[#b83b2a]">■</span> 観察のポイント（八節と円錐曲線）
+                </div>
+                <p id="dynamic-insight">
+                    春分・秋分の日、太陽は天の赤道上を回るため、棒の先端を通る光は「1枚の平らな板」となり、地面との交線は完全な直線になります。立春・立冬や立夏・立秋へと季節が移ると円錐が閉じ始め、双曲線がくっきりと現れます。
+                </p>
+            </div>
+
+            <!-- 公開用注釈：計算モデルと天文学的前提 -->
+            <details class="edo-card rounded-2xl p-4 text-xs leading-relaxed text-[#4e463f] group">
+                <summary class="font-bold text-sm text-[#221e1d] cursor-pointer list-none flex items-center justify-between select-none">
+                    <span class="flex items-center gap-2">
+                        <span class="text-[#1d3f6e]">■</span> このシミュレータの計算前提と注釈（クリックで開閉）
+                    </span>
+                    <span class="text-xs font-normal text-[#6b5d4d] group-open:hidden">詳細を見る ▼</span>
+                    <span class="text-xs font-normal text-[#6b5d4d] hidden group-open:inline">閉じる ▲</span>
+                </summary>
+                <dl class="mt-3 pt-3 border-t border-[#e2d6c1] space-y-2">
+                    <div>
+                        <dt class="font-bold text-[#221e1d] inline">・棒の高さと縮尺：</dt>
+                        <dd class="inline">地面に垂直に立てた棒（圭表・ノーモン）の高さを <span class="font-semibold">h = 1</span> とし、同心円（1h, 2h, 3h...）で影の長さを倍率表示しています。</dd>
+                    </div>
+                    <div>
+                        <dt class="font-bold text-[#221e1d] inline">・八節（5本の季節曲線）：</dt>
+                        <dd class="inline">地軸の傾き ε ≈ 23.44° に基づき、冬至・夏至（赤緯 ±23.4°）、太陽黄経45°ごとの立春・立冬・立夏・立秋（赤緯 ±16.3°）、春分・秋分（赤緯 0°）の5本を描画しています。1日のあいだ太陽の赤緯は一定と近似しています（厳密には1年を通じた1本の螺旋を描きます）。</dd>
+                    </div>
+                    <div>
+                        <dt class="font-bold text-[#221e1d] inline">・江戸不定時法と薄明補正：</dt>
+                        <dd class="inline">標準では日の出〜日の入りを6等分した太陽基準の刻（五つ〜七つ）を表示します。「江戸薄明補正」を有効にすると、寛政暦の定義（太陽伏角 7°21'40"、日の出の約36分前〜日没の約36分後）を昼に含めた江戸本来の不定時法に切り替わります。</dd>
+                    </div>
+                    <div>
+                        <dt class="font-bold text-[#221e1d] inline">・真太陽時と均時差（8の字アナレンマ）：</dt>
+                        <dd class="inline">時刻スライダーは太陽が真南に来る瞬間を 12:00 とする「真太陽時」です。盤面中央の赤い「8の字」は、地球の楕円軌道（離心率 e ≈ 0.0167）と地軸の傾きによる均時差（最大約 ±16分）を考慮した、平均太陽時 12:00 の影先軌跡です（標準時子午線との経度差・大気差は省略しています）。</dd>
+                    </div>
+                    <div>
+                        <dt class="font-bold text-[#221e1d] inline">・十二支と数字の併記：</dt>
+                        <dd class="inline">江戸時代は日常の話し言葉で「朝五つ・昼八つ」などの鐘の打数、公文書や和時計の文字盤では「辰・巳・午・未・申」の十二支が併用されました。本盤面でも両方を併記しています。</dd>
+                    </div>
+                </dl>
+            </details>
+        </section>
+
+        <!-- 右側：操作盤・設定パネル (4カラム) -->
+        <aside class="lg:col-span-4 flex flex-col gap-4">
+
+            <!-- 1. 季節（日付・八節）コントロール -->
+            <div class="edo-card rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="font-bold text-sm sm:text-base text-[#221e1d] flex items-center gap-1.5">
+                        <span class="text-[#b83b2a]">一、</span>季節を動かす（暦）
+                    </h2>
+                    <button id="btn-play-year" class="text-xs px-2.5 py-1 rounded-lg border border-[#b83b2a] text-[#b83b2a] hover:bg-[#b83b2a] hover:text-white transition-colors font-semibold">
+                        ▶ 1年を再生
+                    </button>
+                </div>
+
+                <div class="mb-3">
+                    <div class="flex justify-between text-xs text-[#5e5245] mb-1">
+                        <span>1月1日</span>
+                        <span id="lbl-day-detail" class="font-bold text-[#221e1d]">3月20日（春分）</span>
+                        <span>12月31日</span>
+                    </div>
+                    <input type="range" id="slider-day" class="edo-range" min="1" max="365" step="1" value="79">
+                </div>
+
+                <!-- 八節ワンタッチボタン -->
+                <div class="grid grid-cols-4 gap-1.5 text-xs">
+                    <button class="sekki-btn py-1.5 px-1 rounded-lg font-semibold text-[#1d3f6e]" data-day="356">冬至</button>
+                    <button class="sekki-btn py-1.5 px-1 rounded-lg font-semibold text-[#2c6e7a]" data-day="35">立春</button>
+                    <button class="sekki-btn py-1.5 px-1 rounded-lg font-semibold text-[#2e6b4e]" data-day="79">春分</button>
+                    <button class="sekki-btn py-1.5 px-1 rounded-lg font-semibold text-[#c47d2b]" data-day="125">立夏</button>
+                    <button class="sekki-btn py-1.5 px-1 rounded-lg font-semibold text-[#b83b2a]" data-day="172">夏至</button>
+                    <button class="sekki-btn py-1.5 px-1 rounded-lg font-semibold text-[#c47d2b]" data-day="219">立秋</button>
+                    <button class="sekki-btn py-1.5 px-1 rounded-lg font-semibold text-[#2e6b4e]" data-day="266">秋分</button>
+                    <button class="sekki-btn py-1.5 px-1 rounded-lg font-semibold text-[#2c6e7a]" data-day="311">立冬</button>
+                </div>
+            </div>
+
+            <!-- 2. 時刻コントロール -->
+            <div class="edo-card rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="font-bold text-sm sm:text-base text-[#221e1d] flex items-center gap-1.5">
+                        <span class="text-[#b83b2a]">二、</span>刻を動かす（太陽時）
+                    </h2>
+                    <button id="btn-play-day" class="text-xs px-2.5 py-1 rounded-lg border border-[#1d3f6e] text-[#1d3f6e] hover:bg-[#1d3f6e] hover:text-white transition-colors font-semibold">
+                        ▶ 1日を再生
+                    </button>
+                </div>
+
+                <div class="mb-2">
+                    <div class="flex justify-between text-xs text-[#5e5245] mb-1">
+                        <span>午前0時</span>
+                        <span id="lbl-time-detail" class="font-bold text-[#221e1d]">真太陽時 13:30</span>
+                        <span>午後12時</span>
+                    </div>
+                    <input type="range" id="slider-hour" class="edo-range" min="0" max="24" step="0.05" value="13.5">
+                </div>
+
+                <!-- 江戸の刻クイックボタン -->
+                <div class="grid grid-cols-5 gap-1 text-[11px] mt-2.5">
+                    <button class="sekki-btn py-1 rounded-lg" data-koku="-2">五つ<br><span class="text-[9px] text-[#6b5d4d]">辰・朝</span></button>
+                    <button class="sekki-btn py-1 rounded-lg" data-koku="-1">四つ<br><span class="text-[9px] text-[#6b5d4d]">巳・午前</span></button>
+                    <button class="sekki-btn py-1 rounded-lg font-bold" data-koku="0">九つ<br><span class="text-[9px] text-[#b83b2a]">午・正午</span></button>
+                    <button class="sekki-btn py-1 rounded-lg" data-koku="1">八つ<br><span class="text-[9px] text-[#6b5d4d]">未・おやつ</span></button>
+                    <button class="sekki-btn py-1 rounded-lg" data-koku="2">七つ<br><span class="text-[9px] text-[#6b5d4d]">申・夕方</span></button>
+                </div>
+
+                <!-- 今日の日の出・日の入り情報 -->
+                <div class="mt-3 pt-2.5 border-t border-[#e2d6c1] flex justify-between text-xs text-[#4e463f]">
+                    <span>日の出：<strong id="info-sunrise" class="text-[#221e1d]">06:00</strong></span>
+                    <span>昼の長さ：<strong id="info-daylen" class="text-[#221e1d]">12時間00分</strong></span>
+                    <span>日の入：<strong id="info-sunset" class="text-[#221e1d]">18:00</strong></span>
+                </div>
+            </div>
+
+            <!-- 3. 観測地の緯度 -->
+            <div class="edo-card rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="font-bold text-sm sm:text-base text-[#221e1d] flex items-center gap-1.5">
+                        <span class="text-[#b83b2a]">三、</span>観測地の緯度（軸の傾き）
+                    </h2>
+                    <span id="lbl-lat" class="text-sm font-bold text-[#1d3f6e]">北緯 35.7°</span>
+                </div>
+                <input type="range" id="slider-lat" class="edo-range mb-2.5" min="5" max="89.5" step="0.1" value="35.7">
+                <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+                    <button class="sekki-btn py-1 px-1 rounded-lg" data-lat="35.7">江戸 (35.7°)</button>
+                    <button class="sekki-btn py-1 px-1 rounded-lg" data-lat="35.0">京 (35.0°)</button>
+                    <button class="sekki-btn py-1 px-1 rounded-lg" data-lat="40.8">三内丸山 (40.8°)</button>
+                    <button class="sekki-btn py-1 px-1 rounded-lg" data-lat="31.6">薩摩 (31.6°)</button>
+                    <button class="sekki-btn py-1 px-1 rounded-lg text-[#2e6b4e] font-semibold" data-lat="66.56">北極圏界 (66.6°)</button>
+                    <button class="sekki-btn py-1 px-1 rounded-lg text-[#1d3f6e] font-semibold" data-lat="76.0">白夜圏 (76.0°)</button>
+                </div>
+            </div>
+
+            <!-- 4. 表示レイヤー・暦法オプション -->
+            <div class="edo-card rounded-2xl p-4">
+                <h2 class="font-bold text-sm sm:text-base text-[#221e1d] mb-2.5 flex items-center gap-1.5">
+                    <span class="text-[#b83b2a]">四、</span>盤面の刻み・比較表示
+                </h2>
+                <div class="space-y-2 text-xs sm:text-sm text-[#3a312b]">
+                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <input type="checkbox" id="opt-edo-lines" checked class="w-4 h-4 accent-[#b83b2a] rounded">
+                        <span>江戸不定時法の時刻線（五つ〜七つ）</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <input type="checkbox" id="opt-zodiac" checked class="w-4 h-4 accent-[#b83b2a] rounded">
+                        <span>十二支を併記（辰・巳・午・未・申）</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <input type="checkbox" id="opt-half-koku" checked class="w-4 h-4 accent-[#b83b2a] rounded">
+                        <span>半刻の補助線（四つ半・八つ半など）</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <input type="checkbox" id="opt-twilight" class="w-4 h-4 accent-[#b83b2a] rounded">
+                        <span>江戸薄明補正（日の出前・日没後36分を含む）</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <input type="checkbox" id="opt-modern-lines" class="w-4 h-4 accent-[#1d3f6e] rounded">
+                        <span>現代の定時法線（8時〜16時）を重ねて比較</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                        <input type="checkbox" id="opt-analemma" checked class="w-4 h-4 accent-[#b83b2a] rounded">
+                        <span>均時差の「8の字（正午アナレンマ）」</span>
+                    </label>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <footer class="max-w-7xl mx-auto px-4 py-5 text-center text-xs text-[#756756] border-t border-[#d8cbb4] mt-4 space-y-1">
+        <p class="font-semibold text-[#5e5245]">江戸日時計暦（ペレキノン型日時計カレンダー・シミュレータ）</p>
+        <p>棒の高さ h=1 を基準とした球面天文学・円錐曲線計算により、ブラウザ上でリアルタイムに描画しています。</p>
+    </footer>
+
+    <script>
+    /**
+     * ============================================================================
+     * 江戸日時計暦（ペレキノン型日時計カレンダー・立体円錐曲線シミュレータ）
+     * ============================================================================
+     * 地球の自転・公転と垂直な棒（ノーモン）の影先軌跡を厳密に計算し、
+     * 1. 真上から見たペレキノン型盤面（八節の5曲線・江戸不定時法・定時法・アナレンマ）
+     * 2. 3次元空間における「光の複円錐」と地面の交線（双曲線・直線・放物線・楕円）
+     * をリアルタイムに描画します。
+     */
+    (function() {
+        'use strict';
+
+        // --- 定数 ---
+        const DEG = Math.PI / 180;
+        const RAD = 180 / Math.PI;
+        const OBLIQUITY = 23.439 * DEG;   // 地軸の傾き ε ≈ 23.44°
+        const ECCENTRICITY = 0.01671;     // 地球の軌道離心率 e
+        const TWILIGHT_DIP = 7.3611 * DEG; // 江戸の明け六つ・暮れ六つ（伏角 7°21'40" ≈ 36分前）
+
+        // 八節の5本の季節曲線定義（sin(δ) = sin(ε) * sin(λ)）
+        const DEC_SOLSTICE = OBLIQUITY;                                           // ±23.439°
+        const DEC_CROSS_QUARTER = Math.asin(Math.sin(OBLIQUITY) * Math.SQRT1_2);  // ±16.336° (立春/立冬, 立夏/立秋)
+
+        const SEASON_CURVES = [
+            { id: 'winter',  name: '冬至',       dec: -DEC_SOLSTICE,      color: '#1d3f6e', width: 2.4, side: 'south' },
+            { id: 'risshun', name: '立春・立冬', dec: -DEC_CROSS_QUARTER, color: '#2c6e7a', width: 1.9, side: 'north' },
+            { id: 'equinox', name: '春分・秋分', dec: 0,                  color: '#2e6b4e', width: 2.5, side: 'north' },
+            { id: 'rikka',   name: '立夏・立秋', dec:  DEC_CROSS_QUARTER, color: '#c47d2b', width: 1.9, side: 'north' },
+            { id: 'summer',  name: '夏至',       dec:  DEC_SOLSTICE,      color: '#b83b2a', width: 2.4, side: 'south' }
+        ];
+
+        // 二十四節気（太陽黄経 0° = 春分 から15°刻み）
+        const TWENTY_FOUR_SEKKI = [
+            '春分', '清明', '穀雨', '立夏', '小満', '芒種',
+            '夏至', '小暑', '大暑', '立秋', '処暑', '白露',
+            '秋分', '寒露', '霜降', '立冬', '小雪', '大雪',
+            '冬至', '小寒', '大寒', '立春', '雨水', '啓蟄'
+        ];
+
+        // 江戸の昼の刻名（k = -3..+3）
+        const EDO_KOKU_LABELS = {
+            '-3': { num: '明け六つ', zodiac: '卯' },
+            '-2': { num: '朝五つ',   zodiac: '辰' },
+            '-1': { num: '昼四つ',   zodiac: '巳' },
+            '0':  { num: '昼九つ',   zodiac: '午' },
+            '1':  { num: '昼八つ',   zodiac: '未' },
+            '2':  { num: '夕七つ',   zodiac: '申' },
+            '3':  { num: '暮れ六つ', zodiac: '酉' }
+        };
+
+        // 各月の日数（平年）
+        const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+        // --- アプリケーション状態 ---
+        const state = {
+            dayOfYear: 79,       // 1..365 (79 = 3月20日 春分)
+            solarHour: 13.5,     // 真太陽時 (0..24)
+            latDeg: 35.7,        // 緯度 (江戸: 北緯35.7°)
+            viewMode: '2d',      // '2d' | '3d' | 'both'
+
+            // 表示オプション
+            showEdoLines: true,
+            showZodiac: true,
+            showHalfKoku: true,
+            useTwilight: false,
+            showModernLines: false,
+            showAnalemma: true,
+
+            // 2D パン＆ズーム状態
+            zoom2D: 1.0,
+            panX2D: 0.0,
+            panY2D: 0.0,
+
+            // 3D カメラ角度（ラジアン）
+            camYaw: 0.68,        // 南東側から北西を見る標準アングル
+            camPitch: 0.40,      // やや見下ろし
+            camDist: 7.4,
+
+            // アニメーション状態
+            playingDay: false,
+            playingYear: false,
+            lastFrameTime: 0
+        };
+
+        // --- DOM 参照 ---
+        const dom = {
+            canvas2d: document.getElementById('canvas-2d'),
+            canvas3d: document.getElementById('canvas-3d'),
+            stage2d: document.getElementById('stage-2d'),
+            stage3d: document.getElementById('stage-3d'),
+            panel2d: document.getElementById('panel-2d'),
+            panel3d: document.getElementById('panel-3d'),
+            viewportContainer: document.getElementById('viewport-container'),
+            nightBadge2d: document.getElementById('night-badge-2d'),
+
+            sliderDay: document.getElementById('slider-day'),
+            sliderHour: document.getElementById('slider-hour'),
+            sliderLat: document.getElementById('slider-lat'),
+
+            dispEdoTime: document.getElementById('disp-edo-time'),
+            dispEdoSub: document.getElementById('disp-edo-sub'),
+            dispDateSekki: document.getElementById('disp-date-sekki'),
+            dispDeclination: document.getElementById('disp-declination'),
+            dispSolarTime: document.getElementById('disp-solar-time'),
+            dispClockTime: document.getElementById('disp-clock-time'),
+            dispSunAlt: document.getElementById('disp-sun-alt'),
+            dispShadowLen: document.getElementById('disp-shadow-len'),
+
+            lblDayDetail: document.getElementById('lbl-day-detail'),
+            lblTimeDetail: document.getElementById('lbl-time-detail'),
+            lblLat: document.getElementById('lbl-lat'),
+            infoSunrise: document.getElementById('info-sunrise'),
+            infoDaylen: document.getElementById('info-daylen'),
+            infoSunset: document.getElementById('info-sunset'),
+            legendConeAngle: document.getElementById('legend-cone-angle'),
+            dynamicInsight: document.getElementById('dynamic-insight'),
+
+            btnPlayDay: document.getElementById('btn-play-day'),
+            btnPlayYear: document.getElementById('btn-play-year'),
+            optEdoLines: document.getElementById('opt-edo-lines'),
+            optZodiac: document.getElementById('opt-zodiac'),
+            optHalfKoku: document.getElementById('opt-half-koku'),
+            optTwilight: document.getElementById('opt-twilight'),
+            optModernLines: document.getElementById('opt-modern-lines'),
+            optAnalemma: document.getElementById('opt-analemma'),
+            guideDrawer: document.getElementById('guide-drawer'),
+            btnToggleGuide: document.getElementById('btn-toggle-guide'),
+            btnHeaderGuide: document.getElementById('btn-header-guide'),
+            tourStatusMsg: document.getElementById('tour-status-msg')
+        };
+
+        // 公開版：おすすめ体験シーンのプリセット定義
+        const TOUR_PRESETS = {
+            'equinox': {
+                day: 79, hour: 13.5, lat: 35.7, view: '2d',
+                zoom2D: 1.0, panX2D: 0, panY2D: 0,
+                opts: { edo: true, zodiac: true, half: true, twilight: false, modern: false, analemma: true },
+                msg: '【① 春分の直線と八節】太陽が天の赤道を通る春分の日、影の軌跡は棒の北側を東西に走る完全な直線（緑）になります。立春・立冬や立夏・立秋の双曲線がすでに至点側へ寄っている様子もあわせてご覧ください。'
+            },
+            'edo-vs-modern': {
+                day: 172, hour: 7.5, lat: 35.7, view: '2d',
+                zoom2D: 1.0, panX2D: 0, panY2D: 0,
+                opts: { edo: true, zodiac: true, half: true, twilight: true, modern: true, analemma: false },
+                msg: '【② 江戸薄明と現代時計の差】夏至の朝、江戸薄明補正と現代の定時法線（青い破線）を重ねています。夜明けが早い夏至は江戸の「朝五つ（辰）」が現代の朝6時半頃にずれ込み、1刻が約2時間40分まで伸びます。'
+            },
+            'solstice-eot': {
+                day: 356, hour: 12.0, lat: 35.7, view: '2d',
+                zoom2D: 1.22, panX2D: 0, panY2D: 32,
+                opts: { edo: true, zodiac: true, half: false, twilight: false, modern: false, analemma: true },
+                msg: '【③ 冬至の均時差（8の字）】正午の線上にある赤い「8の字（アナレンマ）」に注目してください。冬至は8の字の下端の最も横方向へ傾いた斜面にあり、太陽の南中が時計より毎日約30秒ずつ遅れるため、日の出が遅れ続けます。'
+            },
+            'parabola-3d': {
+                day: 172, hour: 14.5, lat: 66.56, view: '3d',
+                camYaw: 0.92, camPitch: 0.34,
+                opts: { edo: true, zodiac: true, half: true, twilight: false, modern: false, analemma: false },
+                msg: '【④ 北極圏界 66.6°の放物線】夏至の光の円錐の半頂角（66.6°）と緯度が一致すると、地面と円錐の側面が平行になり、影の軌跡が「放物線」になります。ドラッグで立体を回したり、緯度を76°（楕円）へ動かしてみてください。'
+            }
+        };
+
+        // ========================================================================
+        // 天文学・時刻計算モジュール
+        // ========================================================================
+
+        // 春分（day=79）での中心差オフセットを事前計算
+        const M_EQUINOX = (2 * Math.PI / 365.2422) * (79 - 3);
+        const C_EQUINOX = 2 * ECCENTRICITY * Math.sin(M_EQUINOX) + 1.25 * ECCENTRICITY * ECCENTRICITY * Math.sin(2 * M_EQUINOX);
+
+        /**
+         * 年初からの通算日 (1..365) から太陽黄経・赤緯・均時差（分）を計算
+         */
+        function getSolarData(dayOfYear) {
+            const d = dayOfYear - 79.0;
+            const meanLon = (2 * Math.PI / 365.2422) * d - C_EQUINOX;
+            const M = (2 * Math.PI / 365.2422) * (dayOfYear - 3.0);
+            const C = 2 * ECCENTRICITY * Math.sin(M) + 1.25 * ECCENTRICITY * ECCENTRICITY * Math.sin(2 * M);
+            let lambda = meanLon + C;
+            lambda = ((lambda % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+
+            const dec = Math.asin(Math.sin(OBLIQUITY) * Math.sin(lambda));
+            const ra = Math.atan2(Math.cos(OBLIQUITY) * Math.sin(lambda), Math.cos(lambda));
+
+            // 均時差（真太陽時 - 平均太陽時）[分]
+            let diff = meanLon - ra;
+            diff = ((diff + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+            const eotMin = diff * RAD * 4.0;
+
+            return { lambda, dec, eotMin };
+        }
+
+        /**
+         * 通算日 (1..365) を「○月○日」と最も近い二十四節気に変換
+         */
+        function formatDateAndSekki(dayOfYear) {
+            let rem = Math.max(1, Math.min(365, Math.round(dayOfYear)));
+            let month = 1;
+            for (let i = 0; i < 12; i++) {
+                if (rem <= MONTH_DAYS[i]) {
+                    month = i + 1;
+                    break;
+                }
+                rem -= MONTH_DAYS[i];
+            }
+            const { lambda } = getSolarData(dayOfYear);
+            const lonDeg = (lambda * RAD + 360) % 360;
+            const sekkiIdx = Math.floor(((lonDeg + 7.5) % 360) / 15);
+            const sekki = TWENTY_FOUR_SEKKI[sekkiIdx];
+            return { month, day: rem, sekki, text: `${month}月${rem}日（${sekki}）` };
+        }
+
+        /**
+         * 指定の緯度 φ・赤緯 δ・伏角 dip に対する半昼長時角 H0 [rad] を返す
+         * 戻り値: { type: 'normal' | 'polar_day' | 'polar_night', H0 }
+         */
+        function getHalfDayHourAngle(latRad, decRad, dipRad = 0) {
+            const cosH0 = (-Math.sin(dipRad) - Math.sin(latRad) * Math.sin(decRad)) / (Math.cos(latRad) * Math.cos(decRad));
+            if (cosH0 <= -1) return { type: 'polar_day', H0: Math.PI };
+            if (cosH0 >= 1)  return { type: 'polar_night', H0: 0 };
+            return { type: 'normal', H0: Math.acos(cosH0) };
+        }
+
+        /**
+         * 太陽の単位方向ベクトル (East=+x, North=+y, Up=+z)
+         */
+        function getSunVector(latRad, decRad, hourAngleRad) {
+            const sinPhi = Math.sin(latRad), cosPhi = Math.cos(latRad);
+            const sinDec = Math.sin(decRad), cosDec = Math.cos(decRad);
+            const sinH = Math.sin(hourAngleRad), cosH = Math.cos(hourAngleRad);
+
+            const sx = -cosDec * sinH;
+            const sy = cosPhi * sinDec - sinPhi * cosDec * cosH;
+            const sz = sinPhi * sinDec + cosPhi * cosDec * cosH;
+            return { x: sx, y: sy, z: sz };
+        }
+
+        /**
+         * 棒の高さ h=1 のとき、地平面 (z=0) に落ちる影先の座標 (x=East, y=North)
+         * 太陽が地平線以下または極端に低い場合は null を返す
+         */
+        function getShadowPoint(latRad, decRad, hourAngleRad, minSinAlt = 0.015) {
+            const s = getSunVector(latRad, decRad, hourAngleRad);
+            if (s.z <= minSinAlt) return null;
+            return {
+                x: -s.x / s.z,
+                y: -s.y / s.z,
+                altRad: Math.asin(Math.max(-1, Math.min(1, s.z))),
+                sun: s
+            };
+        }
+
+        /**
+         * 時間（実数時間）を HH:MM 形式へフォーマット
+         */
+        function formatHM(hours) {
+            let totalMin = Math.round(((hours % 24) + 24) % 24 * 60);
+            if (totalMin === 1440) totalMin = 0;
+            const h = Math.floor(totalMin / 60);
+            const m = totalMin % 60;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        }
+
+        /**
+         * 現在の真太陽時から江戸不定時法の時刻名・十二支・一刻の長さを算出
+         */
+        function getEdoTimeInfo(solarHour, latRad, decRad, useTwilight) {
+            const dip = useTwilight ? TWILIGHT_DIP : 0;
+            const halfDay = getHalfDayHourAngle(latRad, decRad, dip);
+            const H = (solarHour - 12.0) * 15 * DEG;
+
+            if (halfDay.type === 'polar_day') {
+                return {
+                    label: '白夜（日沈まず）',
+                    sub: '太陽が1日中地平線の上にあります',
+                    kokuHours: 4.0,
+                    isDay: true
+                };
+            }
+            if (halfDay.type === 'polar_night') {
+                return {
+                    label: '極夜（日昇らず）',
+                    sub: '太陽が1日中地平線の下にあります',
+                    kokuHours: 0,
+                    isDay: false
+                };
+            }
+
+            const H0 = halfDay.H0;
+            const dayHours = (2 * H0 * RAD) / 15.0;
+            const dayKokuHours = dayHours / 6.0;
+            const nightKokuHours = (24.0 - dayHours) / 6.0;
+
+            const fmtKokuLen = (hrs) => {
+                const m = Math.round(hrs * 60);
+                return `約${Math.floor(m / 60)}時間${String(m % 60).padStart(2, '0')}分`;
+            };
+
+            // 昼間（-H0 <= H <= H0）
+            if (Math.abs(H) <= H0) {
+                // k in [-3, +3]: -3=明け六つ, -2=朝五つ, -1=昼四つ, 0=昼九つ, 1=昼八つ, 2=夕七つ, 3=暮れ六つ
+                const kFloat = (H / H0) * 3.0;
+                const kNearest = Math.max(-3, Math.min(3, Math.round(kFloat)));
+                const frac = kFloat - kNearest;
+                const base = EDO_KOKU_LABELS[String(kNearest)];
+
+                let suffix = '';
+                if (frac > 0.28) suffix = '半近く';
+                else if (frac > 0.12) suffix = '過ぎ';
+                else if (frac < -0.28) suffix = '前（半頃）';
+                else if (frac < -0.12) suffix = '前';
+                else suffix = 'ちょうど';
+
+                return {
+                    label: `${base.num}${suffix === 'ちょうど' ? '' : ' ' + suffix}`,
+                    sub: `${base.zodiac}の刻 ／ 昼の一刻 ${fmtKokuLen(dayKokuHours)}`,
+                    kokuHours: dayKokuHours,
+                    isDay: true
+                };
+            } else {
+                // 夜間：暮れ六つ(+H0)から翌明け六つ(2π - H0)までを6等分
+                const nightSpan = 2 * Math.PI - 2 * H0;
+                const fromDusk = ((H - H0) + 2 * Math.PI) % (2 * Math.PI);
+                const idx = Math.min(5, Math.floor((fromDusk / nightSpan) * 6));
+                const nightNames = [
+                    { num: '暮れ六つ過ぎ', zodiac: '酉' },
+                    { num: '宵五つ',       zodiac: '戌' },
+                    { num: '夜四つ',       zodiac: '亥' },
+                    { num: '夜九つ',       zodiac: '子' },
+                    { num: '夜八つ',       zodiac: '丑' },
+                    { num: '暁七つ',       zodiac: '寅' }
+                ];
+                const nInfo = nightNames[idx];
+                return {
+                    label: `${nInfo.num}（夜間）`,
+                    sub: `${nInfo.zodiac}の刻 ／ 夜の一刻 ${fmtKokuLen(nightKokuHours)}`,
+                    kokuHours: nightKokuHours,
+                    isDay: false
+                };
+            }
+        }
+
+        // ========================================================================
+        // キャンバス管理ユーティリティ
+        // ========================================================================
+        function resizeCanvasToStage(canvas, stage) {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const rect = stage.getBoundingClientRect();
+            const w = Math.max(10, Math.floor(rect.width));
+            const h = Math.max(10, Math.floor(rect.height));
+            if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+                canvas.width = Math.floor(w * dpr);
+                canvas.height = Math.floor(h * dpr);
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return { ctx, w, h };
+        }
+
+        // ========================================================================
+        // 2D ペレキノン型日時計（盤面図）レンダラー
+        // ========================================================================
+        function draw2D() {
+            if (state.viewMode === '3d') return;
+            const { ctx, w, h } = resizeCanvasToStage(dom.canvas2d, dom.stage2d);
+
+            const latRad = state.latDeg * DEG;
+            const { dec } = getSolarData(state.dayOfYear);
+            const H = (state.solarHour - 12.0) * 15 * DEG;
+            const dip = state.useTwilight ? TWILIGHT_DIP : 0;
+
+            // 物理座標 (x=East, y=North; 棒長 h=1) -> キャンバス座標への変換
+            // 江戸(35.7°)の冬至正午影 y ≈ 1.67、春分 y ≈ 0.72 がバランスよく収まるスケール
+            const baseScale = Math.min(w, h) * 0.205 * state.zoom2D;
+            const originX = w * 0.5 + state.panX2D;
+            // 緯度が低いほど北側の影が短くなるので、棒の根元を少し下寄りに配置
+            const originY = h * 0.73 + state.panY2D;
+
+            const toCanvas = (x, y) => ({
+                cx: originX + x * baseScale,
+                cy: originY - y * baseScale
+            });
+
+            // 1. 和紙背景と枠
+            ctx.clearRect(0, 0, w, h);
+
+            // ラベル衝突回避用の配置済み矩形リスト
+            const placedBoxes = [];
+            const boxOverlaps = (a, b, pad = 3) => !(
+                a.x2 + pad < b.x1 || a.x1 - pad > b.x2 ||
+                a.y2 + pad < b.y1 || a.y1 - pad > b.y2
+            );
+            const canPlaceBox = (box, margin = 6) => {
+                if (box.x1 < margin || box.x2 > w - margin || box.y1 < margin || box.y2 > h - margin) {
+                    return false;
+                }
+                for (let i = 0; i < placedBoxes.length; i++) {
+                    if (boxOverlaps(box, placedBoxes[i])) return false;
+                }
+                return true;
+            };
+            const registerBox = (box) => placedBoxes.push(box);
+
+            // 背景付きテキスト（1行または2行）を安全に描くヘルパー
+            const drawPillText = (cx, cy, lines, opts = {}) => {
+                const {
+                    font = '600 11px "Shippori Mincho", serif',
+                    subFont = '700 11px "Shippori Mincho", serif',
+                    color = '#221e1d',
+                    subColor = '#b83b2a',
+                    bg = 'rgba(250, 246, 236, 0.88)',
+                    border = null,
+                    padX = 5,
+                    padY = 2.5,
+                    force = false,
+                    offsets = [[0, 0]]
+                } = opts;
+
+                ctx.save();
+                let maxW = 0;
+                const lineHeights = [];
+                lines.forEach((ln, idx) => {
+                    ctx.font = (idx === 0 && lines.length > 1) ? subFont : font;
+                    const m = ctx.measureText(ln.text);
+                    maxW = Math.max(maxW, m.width);
+                    lineHeights.push(ln.lh || 13);
+                });
+                const totalH = lineHeights.reduce((a, b) => a + b, 0);
+                const boxW = maxW + padX * 2;
+                const boxH = totalH + padY * 2;
+
+                let chosen = null;
+                for (let i = 0; i < offsets.length; i++) {
+                    const [dx, dy] = offsets[i];
+                    const tx = cx + dx;
+                    const ty = cy + dy;
+                    const box = {
+                        x1: tx - boxW / 2,
+                        y1: ty - boxH / 2,
+                        x2: tx + boxW / 2,
+                        y2: ty + boxH / 2
+                    };
+                    if (canPlaceBox(box)) {
+                        chosen = { tx, ty, box };
+                        break;
+                    }
+                }
+
+                if (!chosen && force) {
+                    const tx = Math.max(boxW / 2 + 6, Math.min(w - boxW / 2 - 6, cx));
+                    const ty = Math.max(boxH / 2 + 6, Math.min(h - boxH / 2 - 6, cy));
+                    chosen = {
+                        tx, ty,
+                        box: { x1: tx - boxW / 2, y1: ty - boxH / 2, x2: tx + boxW / 2, y2: ty + boxH / 2 }
+                    };
+                }
+
+                if (chosen) {
+                    const { tx, ty, box } = chosen;
+                    registerBox(box);
+                    if (bg) {
+                        ctx.fillStyle = bg;
+                        ctx.beginPath();
+                        ctx.roundRect(box.x1, box.y1, boxW, boxH, 4);
+                        ctx.fill();
+                        if (border) {
+                            ctx.strokeStyle = border;
+                            ctx.lineWidth = 0.8;
+                            ctx.stroke();
+                        }
+                    }
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    let curY = box.y1 + padY;
+                    lines.forEach((ln, idx) => {
+                        const lh = lineHeights[idx];
+                        ctx.font = (idx === 0 && lines.length > 1) ? subFont : font;
+                        ctx.fillStyle = ln.color || (idx === 0 && lines.length > 1 ? subColor : color);
+                        ctx.fillText(ln.text, tx, curY + lh * 0.52);
+                        curY += lh;
+                    });
+                }
+                ctx.restore();
+                return !!chosen;
+            };
+
+            // 2. 同心円グリッド（影の長さ 1h, 2h, 3h, 4h...）と東西南北の基準線
+            ctx.save();
+            ctx.strokeStyle = 'rgba(138, 114, 80, 0.22)';
+            ctx.lineWidth = 1;
+            for (let r = 1; r <= 6; r++) {
+                ctx.beginPath();
+                ctx.arc(originX, originY, r * baseScale, 0, Math.PI * 2);
+                ctx.stroke();
+                if (r <= 4) {
+                    ctx.fillStyle = 'rgba(115, 95, 68, 0.55)';
+                    ctx.font = '10px "Shippori Mincho", serif';
+                    ctx.textAlign = 'left';
+                    ctx.fillText(`${r}h`, originX + r * baseScale + 3, originY + 12);
+                }
+            }
+
+            // 東西・南北の主軸線
+            ctx.strokeStyle = 'rgba(92, 74, 52, 0.35)';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(0, originY);
+            ctx.lineTo(w, originY);
+            ctx.moveTo(originX, 0);
+            ctx.lineTo(originX, h);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+
+            // 方位ラベル（最優先で登録）
+            drawPillText(originX, 16, [{ text: '北（子の方）' }], {
+                font: '700 12px "Shippori Mincho", serif', color: '#4a3728', force: true
+            });
+            drawPillText(originX, h - 16, [{ text: '南（午の方）' }], {
+                font: '700 12px "Shippori Mincho", serif', color: '#4a3728', force: true
+            });
+            drawPillText(44, originY - 14, [{ text: '西（午前）' }], {
+                font: '700 11px "Shippori Mincho", serif', color: '#4a3728', force: true
+            });
+            drawPillText(w - 44, originY - 14, [{ text: '東（午後）' }], {
+                font: '700 11px "Shippori Mincho", serif', color: '#4a3728', force: true
+            });
+
+            // 3. 江戸不定時法の時刻線（五つ〜七つ）＆半刻補助線
+            const edoLabelAnchors = [];
+            if (state.showEdoLines) {
+                const kValues = state.showHalfKoku
+                    ? [-2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5]
+                    : [-2, -1, 0, 1, 2];
+
+                kValues.forEach((kVal) => {
+                    const isMain = Number.isInteger(kVal);
+                    const pts = [];
+                    const decSamples = 64;
+                    for (let i = 0; i <= decSamples; i++) {
+                        // 夏至(+23.44°)から冬至(-23.44°)へ走査
+                        const frac = i / decSamples;
+                        const dRad = DEC_SOLSTICE - frac * (2 * DEC_SOLSTICE);
+                        const hd = getHalfDayHourAngle(latRad, dRad, dip);
+                        if (hd.type !== 'normal') continue;
+                        const hRad = (kVal / 3.0) * hd.H0;
+                        const pt = getShadowPoint(latRad, dRad, hRad, 0.02);
+                        if (!pt) continue;
+                        if (Math.hypot(pt.x, pt.y) > 9.0) continue;
+                        pts.push({ ...toCanvas(pt.x, pt.y), decRad: dRad, physX: pt.x, physY: pt.y });
+                    }
+
+                    if (pts.length >= 2) {
+                        ctx.save();
+                        ctx.beginPath();
+                        pts.forEach((p, idx) => {
+                            if (idx === 0) ctx.moveTo(p.cx, p.cy);
+                            else ctx.lineTo(p.cx, p.cy);
+                        });
+                        if (isMain) {
+                            ctx.strokeStyle = kVal === 0 ? '#4a3728' : 'rgba(74, 55, 40, 0.78)';
+                            ctx.lineWidth = kVal === 0 ? 1.8 : 1.45;
+                        } else {
+                            ctx.strokeStyle = 'rgba(130, 106, 78, 0.36)';
+                            ctx.lineWidth = 1;
+                            ctx.setLineDash([3, 4]);
+                        }
+                        ctx.stroke();
+                        ctx.restore();
+
+                        // 主要な刻（-2..2）のラベル位置を記録（冬至側の終点付近で画面内に収まる点）
+                        if (isMain && EDO_KOKU_LABELS[String(kVal)]) {
+                            // 画面内に収まっている最も北（冬至側）の点を選ぶ
+                            let anchor = pts[pts.length - 1];
+                            for (let j = pts.length - 1; j >= 0; j--) {
+                                const p = pts[j];
+                                if (p.cx > 36 && p.cx < w - 36 && p.cy > 46 && p.cy < h - 36) {
+                                    anchor = p;
+                                    break;
+                                }
+                            }
+                            edoLabelAnchors.push({ kVal, anchor, info: EDO_KOKU_LABELS[String(kVal)] });
+                        }
+                    }
+                });
+            }
+
+            // 4. 現代の定時法線（8時〜16時）
+            if (state.showModernLines) {
+                for (let hr = 8; hr <= 16; hr++) {
+                    const hRad = (hr - 12) * 15 * DEG;
+                    const pts = [];
+                    for (let i = 0; i <= 48; i++) {
+                        const dRad = DEC_SOLSTICE - (i / 48) * (2 * DEC_SOLSTICE);
+                        const pt = getShadowPoint(latRad, dRad, hRad, 0.025);
+                        if (!pt || Math.hypot(pt.x, pt.y) > 8.5) continue;
+                        pts.push(toCanvas(pt.x, pt.y));
+                    }
+                    if (pts.length >= 2) {
+                        ctx.save();
+                        ctx.strokeStyle = 'rgba(29, 63, 110, 0.48)';
+                        ctx.lineWidth = 1.15;
+                        ctx.setLineDash([5, 4]);
+                        ctx.beginPath();
+                        pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.cx, p.cy) : ctx.lineTo(p.cx, p.cy));
+                        ctx.stroke();
+                        ctx.restore();
+
+                        // 夏至側の端に現代時刻ラベルを小さく配置
+                        const pEnd = pts[0];
+                        if (pEnd.cx > 24 && pEnd.cx < w - 24 && pEnd.cy > 24 && pEnd.cy < h - 24) {
+                            drawPillText(pEnd.cx, pEnd.cy + 14, [{ text: `${hr}時`, color: '#1d3f6e' }], {
+                                font: '600 10px "Shippori Mincho", serif',
+                                bg: 'rgba(244, 247, 252, 0.85)',
+                                padX: 3, padY: 1.5,
+                                offsets: [[0, 0], [0, 14], [14, 0], [-14, 0]]
+                            });
+                        }
+                    }
+                }
+            }
+
+            // 5. 八節の5本の季節曲線（冬至・立春/立冬・春分/秋分・立夏/立秋・夏至）
+            const drawSeasonCurve = (decRad, strokeStyle, lineWidth, dashed = false) => {
+                ctx.save();
+                ctx.strokeStyle = strokeStyle;
+                ctx.lineWidth = lineWidth;
+                if (dashed) ctx.setLineDash([6, 4]);
+
+                const steps = 220;
+                let drawing = false;
+                ctx.beginPath();
+                for (let i = 0; i <= steps; i++) {
+                    const hRad = -Math.PI + (i / steps) * (2 * Math.PI);
+                    const pt = getShadowPoint(latRad, decRad, hRad, 0.018);
+                    if (!pt || Math.hypot(pt.x, pt.y) > 10.5) {
+                        drawing = false;
+                        continue;
+                    }
+                    const { cx, cy } = toCanvas(pt.x, pt.y);
+                    if (!drawing) {
+                        ctx.moveTo(cx, cy);
+                        drawing = true;
+                    } else {
+                        ctx.lineTo(cx, cy);
+                    }
+                }
+                ctx.stroke();
+                ctx.restore();
+            };
+
+            SEASON_CURVES.forEach((sc) => {
+                drawSeasonCurve(sc.dec, sc.color, sc.width, false);
+            });
+
+            // 現在選択中の日付の軌跡（破線）
+            drawSeasonCurve(dec, 'rgba(217, 83, 79, 0.85)', 1.75, true);
+
+            // 6. 均時差の「8の字（正午アナレンマ）」
+            if (state.showAnalemma) {
+                drawAnalemma2D(ctx, latRad, toCanvas);
+            }
+
+            // 7. 江戸の刻ラベル（十二支併記）を配置（冬至線の北側）
+            edoLabelAnchors.forEach(({ kVal, anchor, info }) => {
+                const lines = state.showZodiac
+                    ? [
+                        { text: info.zodiac, color: '#b83b2a', lh: 13 },
+                        { text: info.num, color: '#2b231d', lh: 13 }
+                    ]
+                    : [{ text: info.num, color: '#2b231d', lh: 13 }];
+
+                const baseDy = state.showZodiac ? -22 : -15;
+                const extraX = kVal < 0 ? -4 : (kVal > 0 ? 4 : 0);
+                drawPillText(anchor.cx + extraX, anchor.cy + baseDy, lines, {
+                    font: '700 11px "Shippori Mincho", serif',
+                    subFont: '800 12px "Shippori Mincho", serif',
+                    bg: 'rgba(250, 246, 236, 0.90)',
+                    border: 'rgba(156, 122, 68, 0.35)',
+                    offsets: [
+                        [0, 0], [0, -14], [0, 26], [-18, -8], [18, -8], [-26, 0], [26, 0]
+                    ]
+                });
+            });
+
+            // 左右の端（春分線の延長上）に「卯・明け六つ」「酉・暮れ六つ」を添える
+            if (state.showEdoLines) {
+                const eqY = toCanvas(0, Math.tan(latRad)).cy;
+                const safeY = Math.max(60, Math.min(h - 60, eqY));
+                const leftLines = state.showZodiac
+                    ? [{ text: '卯', color: '#b83b2a', lh: 12 }, { text: '明け六つ', color: '#4a3728', lh: 12 }]
+                    : [{ text: '明け六つ', color: '#4a3728', lh: 12 }];
+                const rightLines = state.showZodiac
+                    ? [{ text: '酉', color: '#b83b2a', lh: 12 }, { text: '暮れ六つ', color: '#4a3728', lh: 12 }]
+                    : [{ text: '暮れ六つ', color: '#4a3728', lh: 12 }];
+
+                drawPillText(42, safeY + 20, leftLines, {
+                    font: '600 10px "Shippori Mincho", serif',
+                    subFont: '700 11px "Shippori Mincho", serif',
+                    bg: 'rgba(250, 246, 236, 0.85)',
+                    offsets: [[0, 0], [0, -24], [14, 0]]
+                });
+                drawPillText(w - 42, safeY + 20, rightLines, {
+                    font: '600 10px "Shippori Mincho", serif',
+                    subFont: '700 11px "Shippori Mincho", serif',
+                    bg: 'rgba(250, 246, 236, 0.85)',
+                    offsets: [[0, 0], [0, -24], [-14, 0]]
+                });
+            }
+
+            // 8. 棒の根元マーカー（垂直指針の足元）
+            ctx.save();
+            ctx.fillStyle = '#221e1d';
+            ctx.beginPath();
+            ctx.arc(originX, originY, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#faf6ec';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(34, 30, 29, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(originX, originY, 9.5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            drawPillText(originX, originY + 21, [{ text: '棒の根元 (h=1)', color: '#4a3728' }], {
+                font: '600 10px "Shippori Mincho", serif',
+                bg: 'rgba(250, 246, 236, 0.85)',
+                offsets: [[0, 0], [0, 14], [48, 0], [-48, 0]]
+            });
+
+            // 9. 八節ラベルの動的配置（朝五つと昼四つのちょうど中間 k = -1.5 に配置し、冬至は線の下側へ）
+            SEASON_CURVES.forEach((sc) => {
+                const hd = getHalfDayHourAngle(latRad, sc.dec, dip);
+                const hTarget = (hd.type === 'normal') ? (-1.5 / 3.0) * hd.H0 : (-45 * DEG);
+                let pt = getShadowPoint(latRad, sc.dec, hTarget, 0.03);
+                if (!pt) pt = getShadowPoint(latRad, sc.dec, -25 * DEG, 0.03);
+                if (!pt) pt = getShadowPoint(latRad, sc.dec, 0, 0.03);
+                if (!pt) return;
+
+                const pos = toCanvas(pt.x, pt.y);
+                const dyDefault = (sc.side === 'south') ? 14 : -13;
+                drawPillText(pos.cx, pos.cy + dyDefault, [{ text: sc.name, color: sc.color }], {
+                    font: '700 11px "Shippori Mincho", serif',
+                    bg: 'rgba(250, 246, 236, 0.92)',
+                    padX: 5, padY: 2,
+                    offsets: [
+                        [0, 0],
+                        [0, sc.side === 'south' ? 14 : -14],
+                        [22, 0], [-22, 0],
+                        [36, dyDefault > 0 ? 4 : -4],
+                        [-36, dyDefault > 0 ? 4 : -4],
+                        [0, -dyDefault * 2]
+                    ]
+                });
+            });
+
+            // 10. 現在の太陽による棒の影を描画
+            const shadow = getShadowPoint(latRad, dec, H, 0.004);
+            if (shadow) {
+                dom.nightBadge2d.classList.add('hidden');
+                const tipPos = toCanvas(shadow.x, shadow.y);
+                const dx = tipPos.cx - originX;
+                const dy = tipPos.cy - originY;
+                const len = Math.hypot(dx, dy) || 1;
+                const nx = -dy / len;
+                const ny = dx / len;
+                const baseHalfW = 4.5;
+
+                // テーパー付きの柔らかい影ポリゴン
+                ctx.save();
+                const grad = ctx.createLinearGradient(originX, originY, tipPos.cx, tipPos.cy);
+                grad.addColorStop(0, 'rgba(34, 30, 29, 0.72)');
+                grad.addColorStop(0.85, 'rgba(54, 46, 38, 0.45)');
+                grad.addColorStop(1, 'rgba(184, 59, 42, 0.32)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(originX + nx * baseHalfW, originY + ny * baseHalfW);
+                ctx.lineTo(tipPos.cx + nx * 1.6, tipPos.cy + ny * 1.6);
+                ctx.lineTo(tipPos.cx - nx * 1.6, tipPos.cy - ny * 1.6);
+                ctx.lineTo(originX - nx * baseHalfW, originY - ny * baseHalfW);
+                ctx.closePath();
+                ctx.fill();
+
+                // 影の先端（赤い光点）
+                ctx.fillStyle = 'rgba(184, 59, 42, 0.25)';
+                ctx.beginPath();
+                ctx.arc(tipPos.cx, tipPos.cy, 11, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#d94832';
+                ctx.beginPath();
+                ctx.arc(tipPos.cx, tipPos.cy, 5.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#fff9ee';
+                ctx.lineWidth = 1.8;
+                ctx.stroke();
+                ctx.restore();
+            } else {
+                dom.nightBadge2d.classList.remove('hidden');
+            }
+        }
+
+        /**
+         * 正午（平均太陽時 12:00）における均時差の「8の字（アナレンマ）」を盤面に描画
+         */
+        function drawAnalemma2D(ctx, latRad, toCanvas) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(184, 59, 42, 0.72)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            let started = false;
+            for (let day = 1; day <= 366; day += 2) {
+                const { dec, eotMin } = getSolarData(day > 365 ? 1 : day);
+                // 平均太陽時 12:00 のとき、真太陽時は 12:00 + eotMin
+                const hRad = (eotMin / 60.0) * 15 * DEG;
+                const pt = getShadowPoint(latRad, dec, hRad, 0.02);
+                if (!pt || Math.hypot(pt.x, pt.y) > 9.0) {
+                    started = false;
+                    continue;
+                }
+                const { cx, cy } = toCanvas(pt.x, pt.y);
+                if (!started) {
+                    ctx.moveTo(cx, cy);
+                    started = true;
+                } else {
+                    ctx.lineTo(cx, cy);
+                }
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // ========================================================================
+        // 3D 立体幾何（光の複円錐・赤道面・地面の切り口）レンダラー
+        // ========================================================================
+        function draw3D() {
+            if (state.viewMode === '2d') return;
+            const { ctx, w, h } = resizeCanvasToStage(dom.canvas3d, dom.stage3d);
+            ctx.clearRect(0, 0, w, h);
+
+            const latRad = state.latDeg * DEG;
+            const { dec } = getSolarData(state.dayOfYear);
+            const H = (state.solarHour - 12.0) * 15 * DEG;
+
+            // カメラ座標系（世界座標: X=東, Y=北, Z=上）
+            const target = { x: 0, y: 0.75, z: 0.55 };
+            const cam = {
+                x: target.x + state.camDist * Math.cos(state.camPitch) * Math.sin(state.camYaw),
+                y: target.y - state.camDist * Math.cos(state.camPitch) * Math.cos(state.camYaw),
+                z: target.z + state.camDist * Math.sin(state.camPitch)
+            };
+
+            const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+            const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+            const cross = (a, b) => ({
+                x: a.y * b.z - a.z * b.y,
+                y: a.z * b.x - a.x * b.z,
+                z: a.x * b.y - a.y * b.x
+            });
+            const norm = (v) => {
+                const l = Math.hypot(v.x, v.y, v.z) || 1;
+                return { x: v.x / l, y: v.y / l, z: v.z / l };
+            };
+
+            const fwd = norm(sub(target, cam));
+            const worldUp = { x: 0, y: 0, z: 1 };
+            const right = norm(cross(fwd, worldUp));
+            const up = cross(right, fwd);
+            const fovScale = Math.min(w, h) * 0.92;
+
+            const project = (p) => {
+                const rel = sub(p, cam);
+                const cz = dot(rel, fwd);
+                if (cz < 0.25) return null;
+                const cx = dot(rel, right);
+                const cy = dot(rel, up);
+                return {
+                    sx: w * 0.5 + (cx / cz) * fovScale,
+                    sy: h * 0.52 - (cy / cz) * fovScale,
+                    depth: cz
+                };
+            };
+
+            const drawPoly3D = (pts, fillStyle, strokeStyle, lineWidth = 1) => {
+                const proj = pts.map(project);
+                if (proj.some(p => !p)) return;
+                ctx.save();
+                ctx.beginPath();
+                proj.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+                ctx.closePath();
+                if (fillStyle) {
+                    ctx.fillStyle = fillStyle;
+                    ctx.fill();
+                }
+                if (strokeStyle) {
+                    ctx.strokeStyle = strokeStyle;
+                    ctx.lineWidth = lineWidth;
+                    ctx.stroke();
+                }
+                ctx.restore();
+            };
+
+            const drawLine3D = (a, b, strokeStyle, lineWidth = 1.5, dash = []) => {
+                const pa = project(a), pb = project(b);
+                if (!pa || !pb) return;
+                ctx.save();
+                ctx.strokeStyle = strokeStyle;
+                ctx.lineWidth = lineWidth;
+                if (dash.length) ctx.setLineDash(dash);
+                ctx.beginPath();
+                ctx.moveTo(pa.sx, pa.sy);
+                ctx.lineTo(pb.sx, pb.sy);
+                ctx.stroke();
+                ctx.restore();
+            };
+
+            // 1. 地面プレート (z = 0)
+            const gHalfX = 3.2;
+            const gMinY = -1.6;
+            const gMaxY = 3.6;
+            drawPoly3D(
+                [
+                    { x: -gHalfX, y: gMinY, z: 0 },
+                    { x:  gHalfX, y: gMinY, z: 0 },
+                    { x:  gHalfX, y: gMaxY, z: 0 },
+                    { x: -gHalfX, y: gMaxY, z: 0 }
+                ],
+                'rgba(237, 226, 204, 0.92)',
+                'rgba(156, 122, 68, 0.55)',
+                1.4
+            );
+
+            // 地面グリッド
+            for (let gx = -3; gx <= 3; gx++) {
+                drawLine3D({ x: gx, y: gMinY, z: 0 }, { x: gx, y: gMaxY, z: 0 }, 'rgba(148, 125, 92, 0.16)', 1);
+            }
+            for (let gy = -1; gy <= 3; gy++) {
+                drawLine3D({ x: -gHalfX, y: gy, z: 0 }, { x: gHalfX, y: gy, z: 0 }, 'rgba(148, 125, 92, 0.16)', 1);
+            }
+
+            // 東西南北軸と方位ラベル
+            drawLine3D({ x: 0, y: gMinY, z: 0 }, { x: 0, y: gMaxY, z: 0 }, 'rgba(74, 55, 40, 0.4)', 1.2, [4, 4]);
+            drawLine3D({ x: -gHalfX, y: 0, z: 0 }, { x: gHalfX, y: 0, z: 0 }, 'rgba(74, 55, 40, 0.4)', 1.2, [4, 4]);
+
+            const drawLabel3D = (pt, text, color = '#4a3728') => {
+                const p = project(pt);
+                if (!p) return;
+                ctx.save();
+                ctx.font = '700 11px "Shippori Mincho", serif';
+                ctx.fillStyle = color;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(text, p.sx, p.sy);
+                ctx.restore();
+            };
+            drawLabel3D({ x: 0, y: gMaxY + 0.28, z: 0 }, '北');
+            drawLabel3D({ x: 0, y: gMinY - 0.25, z: 0 }, '南');
+            drawLabel3D({ x: gHalfX + 0.25, y: 0, z: 0 }, '東');
+            drawLabel3D({ x: -gHalfX - 0.25, y: 0, z: 0 }, '西');
+
+            // 2. 地面上の八節曲線＆現在日の円錐曲線
+            const drawGroundCurve3D = (decRad, color, lw, dash = []) => {
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = lw;
+                if (dash.length) ctx.setLineDash(dash);
+                ctx.beginPath();
+                let drawing = false;
+                for (let i = 0; i <= 180; i++) {
+                    const hRad = -Math.PI + (i / 180) * (2 * Math.PI);
+                    const pt = getShadowPoint(latRad, decRad, hRad, 0.02);
+                    if (!pt || Math.abs(pt.x) > gHalfX || pt.y < gMinY || pt.y > gMaxY) {
+                        drawing = false;
+                        continue;
+                    }
+                    const pr = project({ x: pt.x, y: pt.y, z: 0.005 });
+                    if (!pr) {
+                        drawing = false;
+                        continue;
+                    }
+                    if (!drawing) {
+                        ctx.moveTo(pr.sx, pr.sy);
+                        drawing = true;
+                    } else {
+                        ctx.lineTo(pr.sx, pr.sy);
+                    }
+                }
+                ctx.stroke();
+                ctx.restore();
+            };
+
+            SEASON_CURVES.forEach((sc) => drawGroundCurve3D(sc.dec, sc.color, sc.id === 'equinox' ? 2.2 : 1.5));
+            drawGroundCurve3D(dec, '#d94832', 2.4, [5, 3]);
+
+            // 3. 地球の自転軸ベクトル uAxis（北極星向き）と赤道面基底ベクトル
+            const apex = { x: 0, y: 0, z: 1.0 };
+            const uAxis = { x: 0, y: Math.cos(latRad), z: Math.sin(latRad) };
+            const uEast = { x: 1, y: 0, z: 0 };
+            const uEqNorthUp = { x: 0, y: -Math.sin(latRad), z: Math.cos(latRad) }; // 赤道面内で南上向き
+
+            // 天の赤道面（半透明の緑のガラス板）
+            const eqSize = 1.65;
+            const eqCorner = (a, b) => ({
+                x: apex.x + a * uEast.x + b * uEqNorthUp.x,
+                y: apex.y + a * uEast.y + b * uEqNorthUp.y,
+                z: apex.z + a * uEast.z + b * uEqNorthUp.z
+            });
+            drawPoly3D(
+                [
+                    eqCorner(-eqSize, -eqSize),
+                    eqCorner( eqSize, -eqSize),
+                    eqCorner( eqSize,  eqSize),
+                    eqCorner(-eqSize,  eqSize)
+                ],
+                'rgba(46, 107, 78, 0.14)',
+                'rgba(46, 107, 78, 0.55)',
+                1.2
+            );
+
+            // 4. 現在日の「光の複円錐」（棒の先端を頂点とする唐傘型の2シート）
+            // 太陽側の方向: dir(θ) = sin(dec)*uAxis + cos(dec)*(cosθ*uEqNorthUp + sinθ*uEast)
+            // 影側の方向: -dir(θ)
+            const coneR = 1.55;
+            const segs = 40;
+            const drawConeSheet = (sign, fillRgba, strokeRgba) => {
+                const rim = [];
+                for (let i = 0; i <= segs; i++) {
+                    const th = (i / segs) * Math.PI * 2;
+                    const dx = sign * (Math.cos(dec) * Math.sin(th) * uEast.x);
+                    const dy = sign * (Math.sin(dec) * uAxis.y + Math.cos(dec) * Math.cos(th) * uEqNorthUp.y);
+                    const dz = sign * (Math.sin(dec) * uAxis.z + Math.cos(dec) * Math.cos(th) * uEqNorthUp.z);
+                    rim.push({
+                        x: apex.x + coneR * dx,
+                        y: apex.y + coneR * dy,
+                        z: apex.z + coneR * dz
+                    });
+                }
+
+                // 扇形パッチを薄く塗る
+                for (let i = 0; i < segs; i++) {
+                    drawPoly3D([apex, rim[i], rim[i + 1]], fillRgba, null);
+                }
+                // 縁（リム）を描画
+                ctx.save();
+                ctx.strokeStyle = strokeRgba;
+                ctx.lineWidth = 1.25;
+                ctx.beginPath();
+                let started = false;
+                rim.forEach((p) => {
+                    const pr = project(p);
+                    if (!pr) return;
+                    if (!started) { ctx.moveTo(pr.sx, pr.sy); started = true; }
+                    else ctx.lineTo(pr.sx, pr.sy);
+                });
+                ctx.stroke();
+                ctx.restore();
+
+                // 8本の母線リブを描いて唐傘の立体感を強調
+                for (let i = 0; i < segs; i += 5) {
+                    drawLine3D(apex, rim[i], strokeRgba, 0.75);
+                }
+            };
+
+            if (Math.abs(dec) > 0.008) {
+                // 太陽側（やや淡い黄金）と影側（オレンジ〜朱）
+                drawConeSheet(1,  'rgba(217, 119, 6, 0.08)', 'rgba(217, 119, 6, 0.42)');
+                drawConeSheet(-1, 'rgba(184, 59, 42, 0.12)', 'rgba(184, 59, 42, 0.55)');
+            }
+
+            // 5. 地球の自転軸（点線）
+            drawLine3D(
+                { x: apex.x - 1.4 * uAxis.x, y: apex.y - 1.4 * uAxis.y, z: apex.z - 1.4 * uAxis.z },
+                { x: apex.x + 1.9 * uAxis.x, y: apex.y + 1.9 * uAxis.y, z: apex.z + 1.9 * uAxis.z },
+                '#1d3f6e', 1.6, [5, 4]
+            );
+            drawLabel3D(
+                { x: apex.x + 2.08 * uAxis.x, y: apex.y + 2.08 * uAxis.y, z: apex.z + 2.08 * uAxis.z },
+                `自転軸 (緯度 ${state.latDeg.toFixed(1)}°)`,
+                '#1d3f6e'
+            );
+
+            // 6. 垂直な棒（圭表・ノーモン）
+            drawLine3D({ x: 0, y: 0, z: 0 }, apex, '#4a3728', 4.5);
+            const pTip = project(apex);
+            if (pTip) {
+                ctx.save();
+                ctx.fillStyle = '#c47d2b';
+                ctx.beginPath();
+                ctx.arc(pTip.sx, pTip.sy, 4.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#221e1d';
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 7. 現在の太陽・太陽光線・地面の影
+            const sunVec = getSunVector(latRad, dec, H);
+            const sunPos = {
+                x: apex.x + 2.2 * sunVec.x,
+                y: apex.y + 2.2 * sunVec.y,
+                z: apex.z + 2.2 * sunVec.z
+            };
+            const shadow = getShadowPoint(latRad, dec, H, 0.02);
+
+            // 太陽から棒の先端への光線
+            drawLine3D(sunPos, apex, sunVec.z > 0 ? 'rgba(234, 154, 24, 0.9)' : 'rgba(120, 110, 100, 0.45)', 2.0);
+
+            // 太陽シンボル
+            const pSun = project(sunPos);
+            if (pSun) {
+                ctx.save();
+                ctx.fillStyle = sunVec.z > 0 ? 'rgba(245, 158, 11, 0.25)' : 'rgba(100, 100, 110, 0.2)';
+                ctx.beginPath();
+                ctx.arc(pSun.sx, pSun.sy, 14, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = sunVec.z > 0 ? '#f59e0b' : '#78716c';
+                ctx.beginPath();
+                ctx.arc(pSun.sx, pSun.sy, 7.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#fff9ee';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 棒の先端を抜けて地面に落ちる光線と影
+            if (shadow && Math.abs(shadow.x) <= gHalfX + 0.6 && shadow.y >= gMinY - 0.6 && shadow.y <= gMaxY + 0.6) {
+                const shPt = { x: shadow.x, y: shadow.y, z: 0.01 };
+                drawLine3D(apex, shPt, 'rgba(217, 72, 50, 0.85)', 1.8, [4, 3]);
+                drawLine3D({ x: 0, y: 0, z: 0.01 }, shPt, 'rgba(34, 30, 29, 0.78)', 3.2);
+
+                const pSh = project(shPt);
+                if (pSh) {
+                    ctx.save();
+                    ctx.fillStyle = '#d94832';
+                    ctx.beginPath();
+                    ctx.arc(pSh.sx, pSh.sy, 5.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#faf6ec';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+        }
+
+        // ========================================================================
+        // UI情報・解説の更新
+        // ========================================================================
+        function updateReadouts() {
+            const latRad = state.latDeg * DEG;
+            const { dec, eotMin } = getSolarData(state.dayOfYear);
+            const decDeg = dec * RAD;
+            const dateInfo = formatDateAndSekki(state.dayOfYear);
+            const H = (state.solarHour - 12.0) * 15 * DEG;
+            const dip = state.useTwilight ? TWILIGHT_DIP : 0;
+
+            // 日付・節気・赤緯
+            dom.dispDateSekki.textContent = dateInfo.text;
+            dom.lblDayDetail.textContent = dateInfo.text;
+            dom.dispDeclination.textContent = `太陽赤緯 ${decDeg >= 0 ? '+' : ''}${decDeg.toFixed(1)}°`;
+
+            // 江戸時刻
+            const edoInfo = getEdoTimeInfo(state.solarHour, latRad, dec, state.useTwilight);
+            dom.dispEdoTime.textContent = edoInfo.label;
+            dom.dispEdoSub.textContent = edoInfo.sub;
+
+            // 真太陽時・時計時（平均太陽時）
+            const solarHM = formatHM(state.solarHour);
+            const meanHour = state.solarHour - eotMin / 60.0;
+            const eotSign = eotMin >= 0 ? '+' : '';
+            dom.dispSolarTime.textContent = solarHM;
+            dom.lblTimeDetail.textContent = `真太陽時 ${solarHM}`;
+            dom.dispClockTime.textContent = `平均時 ${formatHM(meanHour)}（均時差 ${eotSign}${Math.round(eotMin)}分）`;
+
+            // 太陽高度・影の長さ
+            const sun = getSunVector(latRad, dec, H);
+            const altDeg = Math.asin(Math.max(-1, Math.min(1, sun.z))) * RAD;
+            dom.dispSunAlt.textContent = `高度 ${altDeg.toFixed(1)}°`;
+            if (sun.z > 0.005) {
+                const shLen = Math.hypot(sun.x, sun.y) / sun.z;
+                dom.dispShadowLen.textContent = shLen > 50 ? '影の長さ ∞（水平）' : `影の長さ ${shLen.toFixed(2)}h`;
+            } else {
+                dom.dispShadowLen.textContent = '夜間（影なし）';
+            }
+
+            // 日の出・日の入・昼の長さ
+            const hdSun = getHalfDayHourAngle(latRad, dec, dip);
+            if (hdSun.type === 'polar_day') {
+                dom.infoSunrise.textContent = '白夜';
+                dom.infoSunset.textContent = '白夜';
+                dom.infoDaylen.textContent = '24時間00分';
+            } else if (hdSun.type === 'polar_night') {
+                dom.infoSunrise.textContent = '極夜';
+                dom.infoSunset.textContent = '極夜';
+                dom.infoDaylen.textContent = '0時間00分';
+            } else {
+                const halfHrs = (hdSun.H0 * RAD) / 15.0;
+                const totalMin = Math.round(halfHrs * 2 * 60);
+                dom.infoSunrise.textContent = formatHM(12.0 - halfHrs);
+                dom.infoSunset.textContent = formatHM(12.0 + halfHrs);
+                dom.infoDaylen.textContent = `${Math.floor(totalMin / 60)}時間${String(totalMin % 60).padStart(2, '0')}分`;
+            }
+
+            // 緯度・円錐半頂角
+            dom.lblLat.textContent = `北緯 ${state.latDeg.toFixed(1)}°`;
+            const halfApexDeg = 90.0 - Math.abs(decDeg);
+            dom.legendConeAngle.textContent = `${halfApexDeg.toFixed(1)}°`;
+
+            // 状況に応じた動的解説
+            let insight = '';
+            if (Math.abs(decDeg) < 1.2) {
+                insight = '【春分・秋分付近】太陽が天の赤道上を回るため、光の円錐は頂角180°の「1枚の平らな板」に開ききります。地面との交線は、棒の北側 y = h·tan(緯度) を東西に真っ直ぐ貫く完全な直線になります。';
+            } else if (state.latDeg >= halfApexDeg - 0.6 && state.latDeg <= halfApexDeg + 0.6 && decDeg > 0) {
+                insight = `【放物線の境界】緯度（${state.latDeg.toFixed(1)}°）と光の円錐の半頂角（${halfApexDeg.toFixed(1)}°）が一致しました！地面と円錐の側面が平行になるため、影の軌跡はちょうど「放物線」を描きます。`;
+            } else if (state.latDeg > halfApexDeg + 0.6 && decDeg > 0) {
+                insight = `【白夜と楕円】緯度（${state.latDeg.toFixed(1)}°）が円錐の半頂角（${halfApexDeg.toFixed(1)}°）を超えたため、太陽は1日中沈みません。地面が円錐の片側だけをぐるっと切り取り、影の軌跡は閉じた「楕円」（北極点では真円）になります。`;
+            } else if (decDeg > 18) {
+                insight = `【夏至付近】太陽が赤道より北へ大きく上るため、光の円錐は頂角 ${(halfApexDeg * 2).toFixed(1)}° の平べったい唐傘型になります。影は春分の直線より棒に近い側（南側）へ落ち、棒を抱え込む双曲線を描きます。`;
+            } else if (decDeg < -18) {
+                insight = `【冬至付近】太陽が赤道より南へ最も下がり、影は1年で最も北側へ遠く伸び、棒から反り返る双曲線を描きます。盤面中央の赤い「8の字」を見ると、冬至付近は均時差が急変する斜面にあることがわかります。`;
+            } else if (Math.abs(Math.abs(decDeg) - 16.3) < 2.2) {
+                insight = `【立春・立冬／立夏・立秋付近】太陽黄経が45°刻みの四立（赤緯 約±16.3°）です。季節のちょうど中間ですが、赤緯はサイン波で変化するため、すでに春分線よりも至点側にぐっと寄った双曲線を描きます。`;
+            } else {
+                insight = `現在日の光の円錐は半頂角 ${halfApexDeg.toFixed(1)}°（頂角 ${(halfApexDeg * 2).toFixed(1)}°）です。緯度 ${state.latDeg.toFixed(1)}° の地面が斜めに交わることで双曲線が生まれ、影の先端が季節と江戸の刻を同時に指し示します。`;
+            }
+            dom.dynamicInsight.textContent = insight;
+        }
+
+        function renderAll() {
+            updateReadouts();
+            draw2D();
+            draw3D();
+        }
+
+        // ========================================================================
+        // ビューモード切替＆オプション同期
+        // ========================================================================
+        function setViewMode(mode) {
+            state.viewMode = mode;
+            const tabIds = { '2d': 'tab-2d', '3d': 'tab-3d', 'both': 'tab-both' };
+            Object.entries(tabIds).forEach(([k, id]) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (k === mode) {
+                    el.classList.add('bg-[#221e1d]', 'text-[#faf6ec]', 'shadow-sm');
+                    el.classList.remove('text-[#4e463f]');
+                } else {
+                    el.classList.remove('bg-[#221e1d]', 'text-[#faf6ec]', 'shadow-sm');
+                    el.classList.add('text-[#4e463f]');
+                }
+            });
+
+            if (mode === '2d') {
+                dom.panel2d.classList.remove('hidden');
+                dom.panel2d.classList.add('flex');
+                dom.panel3d.classList.add('hidden');
+                dom.panel3d.classList.remove('flex');
+                dom.viewportContainer.classList.remove('md:grid-cols-2');
+            } else if (mode === '3d') {
+                dom.panel2d.classList.add('hidden');
+                dom.panel2d.classList.remove('flex');
+                dom.panel3d.classList.remove('hidden');
+                dom.panel3d.classList.add('flex');
+                dom.viewportContainer.classList.remove('md:grid-cols-2');
+            } else {
+                dom.panel2d.classList.remove('hidden');
+                dom.panel2d.classList.add('flex');
+                dom.panel3d.classList.remove('hidden');
+                dom.panel3d.classList.add('flex');
+                dom.viewportContainer.classList.add('md:grid-cols-2');
+            }
+
+            requestAnimationFrame(() => renderAll());
+        }
+
+        function syncOptions() {
+            state.showEdoLines = dom.optEdoLines.checked;
+            state.showZodiac = dom.optZodiac.checked;
+            state.showHalfKoku = dom.optHalfKoku.checked;
+            state.useTwilight = dom.optTwilight.checked;
+            state.showModernLines = dom.optModernLines.checked;
+            state.showAnalemma = dom.optAnalemma.checked;
+        }
+
+        // ========================================================================
+        // インタラクション設定（2Dパン＆ズーム、3D回転、操作パネル）
+        // ========================================================================
+        function setup2DInteractions() {
+            let dragging = false;
+            let lastX = 0, lastY = 0;
+
+            const onDown = (x, y) => { dragging = true; lastX = x; lastY = y; };
+            const onMove = (x, y) => {
+                if (!dragging) return;
+                state.panX2D += (x - lastX);
+                state.panY2D += (y - lastY);
+                lastX = x; lastY = y;
+                draw2D();
+            };
+            const onUp = () => { dragging = false; };
+
+            dom.stage2d.addEventListener('mousedown', (e) => onDown(e.clientX, e.clientY));
+            window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', onUp);
+
+            dom.stage2d.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    onDown(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            dom.stage2d.addEventListener('touchmove', (e) => {
+                if (dragging && e.touches.length === 1) {
+                    onMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            dom.stage2d.addEventListener('touchend', onUp);
+
+            dom.stage2d.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+                state.zoom2D = Math.max(0.45, Math.min(3.5, state.zoom2D * factor));
+                draw2D();
+            }, { passive: false });
+
+            document.getElementById('btn-zoom-in').addEventListener('click', () => {
+                state.zoom2D = Math.min(3.5, state.zoom2D * 1.2);
+                draw2D();
+            });
+            document.getElementById('btn-zoom-out').addEventListener('click', () => {
+                state.zoom2D = Math.max(0.45, state.zoom2D / 1.2);
+                draw2D();
+            });
+            document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+                state.zoom2D = 1.0;
+                state.panX2D = 0;
+                state.panY2D = 0;
+                draw2D();
+            });
+        }
+
+        function setup3DInteractions() {
+            let dragging = false;
+            let lastX = 0, lastY = 0;
+
+            const onDown = (x, y) => { dragging = true; lastX = x; lastY = y; };
+            const onMove = (x, y) => {
+                if (!dragging) return;
+                const dx = x - lastX;
+                const dy = y - lastY;
+                state.camYaw -= dx * 0.008;
+                state.camPitch = Math.max(-0.15, Math.min(1.48, state.camPitch + dy * 0.008));
+                lastX = x; lastY = y;
+                draw3D();
+            };
+            const onUp = () => { dragging = false; };
+
+            dom.stage3d.addEventListener('mousedown', (e) => onDown(e.clientX, e.clientY));
+            window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', onUp);
+
+            dom.stage3d.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    onDown(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            dom.stage3d.addEventListener('touchmove', (e) => {
+                if (dragging && e.touches.length === 1) {
+                    onMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            dom.stage3d.addEventListener('touchend', onUp);
+
+            // 真横（東から西を見る断面視点）
+            document.getElementById('btn-3d-side').addEventListener('click', () => {
+                state.camYaw = Math.PI / 2;
+                state.camPitch = 0.04;
+                draw3D();
+            });
+            document.getElementById('btn-3d-reset').addEventListener('click', () => {
+                state.camYaw = 0.68;
+                state.camPitch = 0.40;
+                draw3D();
+            });
+        }
+
+        function bindControls() {
+            // ビュー切替タブ
+            document.querySelectorAll('[data-view]').forEach((btn) => {
+                btn.addEventListener('click', () => setViewMode(btn.dataset.view));
+            });
+
+            // スライダー
+            dom.sliderDay.addEventListener('input', () => {
+                state.dayOfYear = Number(dom.sliderDay.value);
+                renderAll();
+            });
+            dom.sliderHour.addEventListener('input', () => {
+                state.solarHour = Number(dom.sliderHour.value);
+                renderAll();
+            });
+            dom.sliderLat.addEventListener('input', () => {
+                state.latDeg = Number(dom.sliderLat.value);
+                renderAll();
+            });
+
+            // 八節ワンタッチボタン
+            document.querySelectorAll('[data-day]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.dayOfYear = Number(btn.dataset.day);
+                    dom.sliderDay.value = state.dayOfYear;
+                    renderAll();
+                });
+            });
+
+            // 江戸の刻クイックボタン
+            document.querySelectorAll('[data-koku]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const kVal = Number(btn.dataset.koku);
+                    const { dec } = getSolarData(state.dayOfYear);
+                    const dip = state.useTwilight ? TWILIGHT_DIP : 0;
+                    const hd = getHalfDayHourAngle(state.latDeg * DEG, dec, dip);
+                    if (hd.type === 'normal') {
+                        const hRad = (kVal / 3.0) * hd.H0;
+                        state.solarHour = 12.0 + (hRad * RAD) / 15.0;
+                    } else {
+                        state.solarHour = 12.0 + kVal * 2.0;
+                    }
+                    dom.sliderHour.value = state.solarHour.toFixed(2);
+                    renderAll();
+                });
+            });
+
+            // 緯度プリセットボタン
+            document.querySelectorAll('[data-lat]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.latDeg = Number(btn.dataset.lat);
+                    dom.sliderLat.value = state.latDeg;
+                    renderAll();
+                });
+            });
+
+            // チェックボックスオプション
+            [
+                dom.optEdoLines, dom.optZodiac, dom.optHalfKoku,
+                dom.optTwilight, dom.optModernLines, dom.optAnalemma
+            ].forEach((el) => {
+                el.addEventListener('change', () => {
+                    syncOptions();
+                    renderAll();
+                });
+            });
+
+            // アニメーション再生ボタン
+            dom.btnPlayDay.addEventListener('click', () => {
+                state.playingDay = !state.playingDay;
+                dom.btnPlayDay.textContent = state.playingDay ? '■ 停止' : '▶ 1日を再生';
+                dom.btnPlayDay.classList.toggle('bg-[#1d3f6e]', state.playingDay);
+                dom.btnPlayDay.classList.toggle('text-white', state.playingDay);
+            });
+
+            dom.btnPlayYear.addEventListener('click', () => {
+                state.playingYear = !state.playingYear;
+                dom.btnPlayYear.textContent = state.playingYear ? '■ 停止' : '▶ 1年を再生';
+                dom.btnPlayYear.classList.toggle('bg-[#b83b2a]', state.playingYear);
+                dom.btnPlayYear.classList.toggle('text-white', state.playingYear);
+            });
+
+            // リサイズ時に自動再描画
+            window.addEventListener('resize', () => renderAll());
+
+            // 操作ガイドの開閉トグル
+            const toggleGuide = () => {
+                const isHidden = dom.guideDrawer.classList.toggle('hidden');
+                const expanded = !isHidden;
+                dom.btnToggleGuide.setAttribute('aria-expanded', String(expanded));
+                dom.btnHeaderGuide.setAttribute('aria-expanded', String(expanded));
+                dom.btnToggleGuide.textContent = expanded ? '操作ガイドを閉じる ▲' : '操作ガイドを開く ▼';
+            };
+            dom.btnToggleGuide.addEventListener('click', toggleGuide);
+            dom.btnHeaderGuide.addEventListener('click', () => {
+                if (dom.guideDrawer.classList.contains('hidden')) {
+                    toggleGuide();
+                }
+                dom.guideDrawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            });
+
+            // おすすめ体験ショートカット（4つの見どころ）
+            const tourBtns = document.querySelectorAll('[data-tour]');
+            tourBtns.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const preset = TOUR_PRESETS[btn.dataset.tour];
+                    if (!preset) return;
+
+                    if (state.playingDay) dom.btnPlayDay.click();
+                    if (state.playingYear) dom.btnPlayYear.click();
+
+                    state.dayOfYear = preset.day;
+                    state.solarHour = preset.hour;
+                    state.latDeg = preset.lat;
+                    dom.sliderDay.value = preset.day;
+                    dom.sliderHour.value = preset.hour.toFixed(2);
+                    dom.sliderLat.value = preset.lat;
+
+                    if (typeof preset.zoom2D === 'number') state.zoom2D = preset.zoom2D;
+                    if (typeof preset.panX2D === 'number') state.panX2D = preset.panX2D;
+                    if (typeof preset.panY2D === 'number') state.panY2D = preset.panY2D;
+                    if (typeof preset.camYaw === 'number') state.camYaw = preset.camYaw;
+                    if (typeof preset.camPitch === 'number') state.camPitch = preset.camPitch;
+
+                    dom.optEdoLines.checked = preset.opts.edo;
+                    dom.optZodiac.checked = preset.opts.zodiac;
+                    dom.optHalfKoku.checked = preset.opts.half;
+                    dom.optTwilight.checked = preset.opts.twilight;
+                    dom.optModernLines.checked = preset.opts.modern;
+                    dom.optAnalemma.checked = preset.opts.analemma;
+                    syncOptions();
+
+                    tourBtns.forEach(b => b.classList.toggle('active', b === btn));
+                    dom.tourStatusMsg.textContent = preset.msg;
+                    dom.tourStatusMsg.classList.remove('hidden');
+
+                    setViewMode(preset.view);
+                });
+            });
+        }
+
+        // ========================================================================
+        // アニメーションループ
+        // ========================================================================
+        function animate(ts) {
+            if (!state.lastFrameTime) state.lastFrameTime = ts;
+            const dt = Math.min(0.1, (ts - state.lastFrameTime) / 1000);
+            state.lastFrameTime = ts;
+
+            let changed = false;
+            if (state.playingDay) {
+                state.solarHour += dt * 2.2; // 1秒で約2.2時間進行
+                if (state.solarHour >= 24) state.solarHour -= 24;
+                dom.sliderHour.value = state.solarHour.toFixed(2);
+                changed = true;
+            }
+            if (state.playingYear) {
+                state.dayOfYear += dt * 38; // 約9.6秒で1年
+                if (state.dayOfYear > 365) state.dayOfYear -= 365;
+                dom.sliderDay.value = Math.round(state.dayOfYear);
+                changed = true;
+            }
+
+            if (changed) {
+                renderAll();
+            }
+            requestAnimationFrame(animate);
+        }
+
+        // 起動処理
+        window.onload = function() {
+            dom.sliderDay.value = state.dayOfYear;
+            dom.sliderHour.value = state.solarHour;
+            dom.sliderLat.value = state.latDeg;
+
+            syncOptions();
+            bindControls();
+            setup2DInteractions();
+            setup3DInteractions();
+            renderAll();
+            requestAnimationFrame(animate);
+        };
+    })();
+    </script>
+</body>
+</html>
